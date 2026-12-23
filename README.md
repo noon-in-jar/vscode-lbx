@@ -49,6 +49,9 @@ without extra shell quotes. Only the machine user setting is read, never
 workspace/folder values. The configured path takes precedence; invalid overrides
 are errors, not an invitation to silently pick a different binary. The launch
 uses stdio without a shell or additional arguments (server default Core profile).
+The client deliberately leaves the language client's optional transport field
+unset: explicit stdio would append an unsupported `--stdio` argument. No
+profile argument is required.
 Less common architectures, including RISC-V, may use this route if VS Code and
 the native server can run there; compatibility is not promised.
 

@@ -2,7 +2,7 @@
   "name": "vscode-lbx",
   "displayName": "LBX",
   "description": "Native language server integration for LBX.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "noon-in-jar",
   "license": "MIT",
   "repository": {"type": "git", "url": "https://github.com/noon-in-jar/vscode-lbx.git"},

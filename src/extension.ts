@@ -1,8 +1,9 @@
 import * as vscode from 'vscode';
-import { LanguageClient, TransportKind, CloseAction, ErrorAction } from 'vscode-languageclient/node';
+import { LanguageClient, CloseAction, ErrorAction } from 'vscode-languageclient/node';
 import { resolveExecutable } from './executable';
 import { configureHint, inspectUserPath } from './configuration';
 import * as os from 'node:os';
+import { nativeServerOptions } from './server-options';
 
 let client: LanguageClient | undefined;
 let output: vscode.OutputChannel | undefined;
@@ -53,7 +54,7 @@ async function start(context: vscode.ExtensionContext): Promise<void> {
         channel.appendLine('Starting ' + command);
         let failureReported = false;
         const instance = new LanguageClient('lbx', 'LBX Language Server',
-            { command, args: [], transport: TransportKind.stdio, options: { shell: false } },
+            nativeServerOptions(command),
             {
                 documentSelector: [{ language: 'lbx', scheme: 'file' }, { language: 'lbx', scheme: 'untitled' }, { language: 'lbx', scheme: 'vscode-remote' }],
                 outputChannel: channel,

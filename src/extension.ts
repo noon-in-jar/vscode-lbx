@@ -3,9 +3,10 @@ import { LanguageClient, CloseAction, ErrorAction } from 'vscode-languageclient/
 import { resolveExecutable } from './executable';
 import { configureHint, inspectUserPath } from './configuration';
 import * as os from 'node:os';
-import { nativeServerOptions } from './server-options';
+import { nativeServerOptions, parseServerProfile, ServerProfile } from './server-options';
 
 let client: LanguageClient | undefined;
+let runningProfile: ServerProfile | undefined;
 let output: vscode.OutputChannel | undefined;
 let queue: Promise<void> = Promise.resolve();
 let disposed = false;
@@ -19,6 +20,7 @@ function serial(operation: () => Promise<void>): Promise<void> {
 async function stop(): Promise<void> {
     const previous = client;
     client = undefined;
+    runningProfile = undefined;
     if (previous) {
         try { await previous.stop(); }
         catch (error) { output?.appendLine('Stopping server: ' + String(error)); }
@@ -34,11 +36,18 @@ function report(error: unknown): void {
     });
 }
 
+function currentProfile(): ServerProfile {
+    // One native server per window, so do not provide a document/folder scope.
+    // Workspace configuration may choose only a fixed parser profile.
+    return parseServerProfile(vscode.workspace.getConfiguration().get('lbx.server.profile'));
+}
+
 async function start(context: vscode.ExtensionContext): Promise<void> {
     if (disposed || client || !vscode.workspace.isTrusted) return;
     try {
         // Never consult workspace/folder or language-specific configuration. The
         // machine-scoped setting is intentionally host-user-only (including remote hosts).
+        const profile = currentProfile();
         const configured = inspectUserPath(vscode.workspace.getConfiguration().inspect('lbx.server.path'));
         if (configured.ignored) output?.appendLine('Ignoring workspace/folder/language-specific lbx.server.path. Only User settings are accepted.');
         output?.appendLine('Server source: ' + (configured.path === '' ? 'bundled (no User override)' : 'User setting'));
@@ -51,10 +60,10 @@ async function start(context: vscode.ExtensionContext): Promise<void> {
         }
         if (disposed) return;
         const channel = output!;
-        channel.appendLine('Starting ' + command);
+        channel.appendLine('Starting ' + command + ' (profile: ' + profile + ')');
         let failureReported = false;
         const instance = new LanguageClient('lbx', 'LBX Language Server',
-            nativeServerOptions(command),
+            nativeServerOptions(command, profile),
             {
                 documentSelector: [{ language: 'lbx', scheme: 'file' }, { language: 'lbx', scheme: 'untitled' }, { language: 'lbx', scheme: 'vscode-remote' }],
                 outputChannel: channel,
@@ -77,10 +86,12 @@ async function start(context: vscode.ExtensionContext): Promise<void> {
                 }
             });
         client = instance;
+        runningProfile = profile;
         try {
             await instance.start();
         } catch (error) {
             client = undefined;
+            runningProfile = undefined;
             await instance.dispose().catch(() => undefined);
             if (!failureReported) report(error);
         }
@@ -134,7 +145,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     context.subscriptions.push(output, vscode.commands.registerCommand('lbx.restartServer', () =>
         serial(async () => { await stop(); await start(context); }).catch(report)),
         vscode.commands.registerCommand('lbx.selectServerExecutable', () =>
-            serial(() => selectServer(context)).catch(report)));
+            serial(() => selectServer(context)).catch(report)),
+        vscode.workspace.onDidChangeConfiguration(event => {
+            if (!event.affectsConfiguration('lbx.server.profile')) return;
+            void serial(async () => {
+                if (disposed || !vscode.workspace.isTrusted) return;
+                // Validate before stopping a good server; serialize against
+                // manual restart/picker and re-read the effective window value.
+                const profile = currentProfile();
+                if (client && runningProfile === profile) return;
+                output?.appendLine('LBX profile changed to ' + profile + '; restarting.');
+                await stop();
+                await start(context);
+            }).catch(report);
+        }));
     await serial(() => start(context));
 }
 

@@ -4,7 +4,7 @@ const Module = require('node:module');
 const cp = require('node:child_process');
 const {EventEmitter} = require('node:events');
 const {PassThrough} = require('node:stream');
-const {nativeServerOptions} = require('../out/server-options');
+const {nativeServerOptions, parseServerProfile} = require('../out/server-options');
 
 test('native startup uses the pinned language client stdio branch without injected flags', async t => {
     // The pinned client expects VS Code's extension host when imported.
@@ -46,10 +46,20 @@ test('native startup uses the pinned language client stdio branch without inject
         client._serverProcess.stdout.destroy();
         client._serverProcess.stderr.destroy();
     }
-    await transport({...nativeServerOptions(command),transport:pinned.TransportKind.stdio});
+    await transport({command,args:[],options:{shell:false},transport:pinned.TransportKind.stdio});
     assert.deepEqual(captures[0].args,['--stdio']); // reproduce the 0.1.0/0.1.1 startup bug
     await transport(nativeServerOptions(command));
-    assert.deepEqual(captures[1].args,[]);
+    assert.deepEqual(captures[1].args,['--profile','core']);
+    await transport(nativeServerOptions(command,'ladybyte'));
+    assert.deepEqual(captures[2].args,['--profile','ladybyte']);
     assert.equal(captures[1].command,command);
     assert.equal(captures[1].options.shell,false);
+});
+
+test('profile is a fixed validated enum, not arbitrary CLI input', () => {
+    assert.equal(parseServerProfile(undefined),'core');
+    assert.equal(parseServerProfile('core'),'core');
+    assert.equal(parseServerProfile('ladybyte'),'ladybyte');
+    for (const invalid of ['',null,false,1,{},['ladybyte'],'Ladybyte','--stdio','ladybyte --help'])
+        assert.throws(()=>nativeServerOptions('lbx-lsp',invalid), /lbx.server.profile must be/);
 });

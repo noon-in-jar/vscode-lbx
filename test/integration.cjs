@@ -39,8 +39,21 @@ exports.run = async function () {
         const t=await vscode.commands.executeCommand('vscode.provideDocumentSemanticTokens',doc.uri);
         return t?.data?.length>0;
     },'semantic tokens after explicit restart');
+    // A Core diagnostic must disappear after the workspace switches its single
+    // server process to Ladybyte, then reappear on switching back.
+    const styled='@style "app://main.css";\nauto view(){ return <Label/>; }';
+    await editor.edit(builder=>builder.replace(new vscode.Range(doc.positionAt(0),doc.positionAt(doc.getText().length)),styled));
+    const profileError=()=>vscode.languages.getDiagnostics(doc.uri).some(d=>(typeof d.code==='object'?d.code.value:d.code)==='LBX1007');
+    await until(profileError,'Core rejects Ladybyte @style');
+    await vscode.workspace.getConfiguration().update('lbx.server.profile','ladybyte',vscode.ConfigurationTarget.Workspace);
+    await until(async()=>{
+        const t=await vscode.commands.executeCommand('vscode.provideDocumentSemanticTokens',doc.uri);
+        return t?.data?.length>0 && vscode.languages.getDiagnostics(doc.uri).length===0;
+    },'Ladybyte accepts @style after automatic restart');
+    await vscode.workspace.getConfiguration().update('lbx.server.profile','core',vscode.ConfigurationTarget.Workspace);
+    await until(profileError,'Core diagnostic returns after automatic restart');
     await require(path.join(extension.extensionPath,'out','extension.js')).deactivate();
     await until(async()=>!(await vscode.commands.executeCommand('vscode.provideDocumentSemanticTokens',doc.uri))?.data?.length,
         'semantic provider unregistered after deactivation');
-    console.log('LBX integration: activation, diagnostics, edit, semantic tokens, file types, restart, deactivation passed.');
+    console.log('LBX integration: activation, diagnostics, edit, semantic tokens, file types, restart, profile switching, deactivation passed.');
 };

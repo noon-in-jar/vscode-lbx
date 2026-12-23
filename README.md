@@ -48,10 +48,10 @@ escaped double backslashes are accepted in JSON. Paths containing spaces work
 without extra shell quotes. Only the machine user setting is read, never
 workspace/folder values. The configured path takes precedence; invalid overrides
 are errors, not an invitation to silently pick a different binary. The launch
-uses stdio without a shell or additional arguments (server default Core profile).
-The client deliberately leaves the language client's optional transport field
-unset: explicit stdio would append an unsupported `--stdio` argument. No
-profile argument is required.
+uses stdio without a shell; only the validated parser profile is passed as
+`--profile core` or `--profile ladybyte`. The client deliberately leaves the
+language client's optional transport field unset: explicit stdio would append
+an unsupported `--stdio` argument.
 Less common architectures, including RISC-V, may use this route if VS Code and
 the native server can run there; compatibility is not promised.
 
@@ -62,6 +62,27 @@ or check you saved the correct active profile/User or Remote Settings JSON. Chec
 Make sure a POSIX custom executable has execute permission and that its runtime
 libraries are available on the host. There is no automatic download or restart
 loop.
+
+## Choose the parser profile (Core or Ladybyte)
+
+Core is the default. For Ladybyte syntax such as `@style`, open Settings
+(Ctrl+,), search for **LBX: Server Profile**, and choose **ladybyte**. Or add:
+
+```json
+{"lbx.server.profile": "ladybyte"}
+```
+
+This setting may be placed in User settings or a project's Workspace settings
+(`.vscode/settings.json` for a single folder). Workspace settings take
+precedence. Unlike the native executable path, a project may choose this
+fixed parser profile; arbitrary command-line options are not accepted.
+The extension automatically restarts the server after an effective profile
+change. **LBX: Restart Language Server** is also available for manual recovery.
+The Output panel reports which profile is running.
+
+There is one language-server process and profile per VS Code window, so
+multi-root workspaces use the same profile for all LBX documents. To edit Core
+and Ladybyte projects with different profiles, open them in separate windows.
 
 ## Development and local packaging
 

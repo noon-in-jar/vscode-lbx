@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import { LanguageClient, TransportKind, CloseAction, ErrorAction } from 'vscode-languageclient/node';
 import { resolveExecutable } from './executable';
+import { configureHint, inspectUserPath } from './configuration';
+import * as os from 'node:os';
 
 let client: LanguageClient | undefined;
 let output: vscode.OutputChannel | undefined;
@@ -36,8 +38,16 @@ async function start(context: vscode.ExtensionContext): Promise<void> {
     try {
         // Never consult workspace/folder or language-specific configuration. The
         // machine-scoped setting is intentionally host-user-only (including remote hosts).
-        const configured = vscode.workspace.getConfiguration('lbx.server').inspect<string>('path')?.globalValue ?? '';
-        const command = await resolveExecutable(context.extensionPath, configured);
+        const configured = inspectUserPath(vscode.workspace.getConfiguration().inspect('lbx.server.path'));
+        if (configured.ignored) output?.appendLine('Ignoring workspace/folder/language-specific lbx.server.path. Only User settings are accepted.');
+        output?.appendLine('Server source: ' + (configured.path === '' ? 'bundled (no User override)' : 'User setting'));
+        let command: string;
+        try {
+            command = await resolveExecutable(context.extensionPath, configured.path);
+        } catch (error) {
+            if (configured.path === '') throw new Error(String(error) + ' ' + configureHint);
+            throw error;
+        }
         if (disposed) return;
         const channel = output!;
         channel.appendLine('Starting ' + command);
@@ -78,11 +88,52 @@ async function start(context: vscode.ExtensionContext): Promise<void> {
     }
 }
 
+async function selectServer(context: vscode.ExtensionContext): Promise<void> {
+    if (disposed || !vscode.workspace.isTrusted) return;
+    let selectedPath: string | undefined;
+    if (vscode.env.remoteName) {
+        // A remote workspace's executable must exist on this extension host.
+        // Do not open a client-local file picker or transfer any executable.
+        selectedPath = await vscode.window.showInputBox({
+            title: 'Select trusted LBX server on the remote extension host',
+            prompt: 'Enter the absolute path to lbx-lsp on the remote machine, not your local computer.',
+            ignoreFocusOut: true
+        });
+    } else {
+        const picked = await vscode.window.showOpenDialog({
+            title: 'Select trusted LBX language server executable',
+            defaultUri: vscode.Uri.file(os.homedir()),
+            canSelectFiles: true,
+            canSelectFolders: false,
+            canSelectMany: false,
+            openLabel: 'Select and use executable',
+            ...(process.platform === 'win32' ? { filters: { Executable: ['exe'] } } : {})
+        });
+        if (!picked?.length) return;
+        if (picked[0].scheme !== 'file') throw new Error('Choose a file located on this extension host.');
+        selectedPath = picked[0].fsPath;
+    }
+    if (selectedPath === undefined || selectedPath === '' || disposed) return;
+    // Validate before writing the user's setting or stopping a running server.
+    const validated = await resolveExecutable(context.extensionPath, selectedPath);
+    // Global is User / Remote User for this machine-scoped setting. No scope or
+    // value is read from the workspace. Do not execute based on command args.
+    await vscode.workspace.getConfiguration().update('lbx.server.path', validated, vscode.ConfigurationTarget.Global);
+    const saved = inspectUserPath(vscode.workspace.getConfiguration().inspect('lbx.server.path')).path;
+    if (saved !== validated) {
+        throw new Error('The executable selection was not visible in active User settings. Check the current profile or Remote Settings.');
+    }
+    await stop();
+    await start(context);
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
     disposed = false;
     output = vscode.window.createOutputChannel('LBX Language Server');
     context.subscriptions.push(output, vscode.commands.registerCommand('lbx.restartServer', () =>
-        serial(async () => { await stop(); await start(context); }).catch(report)));
+        serial(async () => { await stop(); await start(context); }).catch(report)),
+        vscode.commands.registerCommand('lbx.selectServerExecutable', () =>
+            serial(() => selectServer(context)).catch(report)));
     await serial(() => start(context));
 }
 

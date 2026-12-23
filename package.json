@@ -2,7 +2,7 @@
   "name": "vscode-lbx",
   "displayName": "LBX",
   "description": "Native language server integration for LBX.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "noon-in-jar",
   "license": "MIT",
   "repository": {"type": "git", "url": "https://github.com/noon-in-jar/vscode-lbx.git"},
@@ -10,20 +10,20 @@
   "categories": ["Programming Languages"],
   "extensionKind": ["workspace"],
   "main": "./out/extension.js",
-  "activationEvents": ["onLanguage:lbx", "onCommand:lbx.restartServer"],
+  "activationEvents": ["onLanguage:lbx", "onCommand:lbx.restartServer", "onCommand:lbx.selectServerExecutable"],
   "capabilities": {
     "untrustedWorkspaces": {"supported": false},
     "virtualWorkspaces": false
   },
   "contributes": {
     "languages": [{"id": "lbx", "aliases": ["LBX", "lbx"], "extensions": [".lbx", ".lbxh"], "configuration": "./language-configuration.json"}],
-    "commands": [{"command": "lbx.restartServer", "title": "LBX: Restart Language Server"}],
+    "commands": [{"command": "lbx.restartServer", "title": "LBX: Restart Language Server"}, {"command": "lbx.selectServerExecutable", "title": "LBX: Select Language Server Executable"}],
     "configuration": {
       "title": "LBX",
       "properties": {
         "lbx.server.path": {
           "type": "string", "default": "", "scope": "machine",
-          "description": "Absolute path to a trusted native lbx-lsp executable on the extension host. Leave empty to use the bundled server. Restart the LBX server after changing."
+          "description": "Absolute path to a trusted native lbx-lsp executable on the extension host. Use User settings (Remote User on a remote host), not Workspace settings. Run LBX: Select Language Server Executable to choose and restart. Leave empty to use the bundled server."
         }
       }
     }
